@@ -176,15 +176,17 @@ def compile_bdprochot(out_efi: Path, work: Path):
     lld_link = next((p for p in lld_candidates if p and p.exists()), None)
     if not lld_link:
         raise FileNotFoundError("lld-link not found; install via `brew install lld`")
-    out_efi.parent.mkdir(parents=True, exist_ok=True)
+    tmp_efi = work / out_efi.name
     run([
         lld_link,
         "/subsystem:efi_boot_service_driver",
         "/entry:efi_main",
         "/dll",
-        f"/out:{out_efi}",
+        f"/out:{tmp_efi}",
         str(obj),
     ])
+    out_efi.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(tmp_efi, out_efi)
 
 
 def ensure_mackernelsdk(work: Path) -> Path:
