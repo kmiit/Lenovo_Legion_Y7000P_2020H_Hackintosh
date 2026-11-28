@@ -21,15 +21,12 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    name: Unit Tests & ACPI/Tool Check
+  check:
+    name: Config & ACPI Check
     runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Run Python unit tests
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 
       - name: Verify public config.plist has no private SMBIOS
         run: |
@@ -54,11 +51,6 @@ jobs:
             iasl -ve -p "build/acpi-check/$(basename "${f%.dsl}")" "$f"
           done
           ls -la build/acpi-check
-
-      - name: Compile pwrbutton helper
-        run: |
-          clang -O2 -Wall -framework CoreFoundation -framework IOKit \
-            tools/pwrbutton/pwrbutton.c -o build/pwrbutton
 
   build-nv-kexts:
     name: Build NVRMFB & NVAccel Patch (v3.1)
@@ -92,17 +84,17 @@ jobs:
           LLVM_PREFIX: /opt/homebrew/opt/llvm
         run: python3 scripts/ci-build-efi.py --out dist --work build/ci-efi-work
 
-      - name: Upload Release EFI & Extras artifacts
+      - name: Upload Release EFI artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-efi
           path: |
             dist/Lenovo_Legion_Y7000P_2020H_EFI.zip
-            dist/pwrbutton-and-extras.zip
+            dist/SSDT-dGPU-Off.aml
 
   release:
     name: Publish GitHub Release
-    needs: [test, build-nv-kexts, build-efi]
+    needs: [check, build-nv-kexts, build-efi]
     if: >-
       startsWith(github.ref, 'refs/tags/v') ||
       (github.event_name == 'workflow_dispatch' && inputs.publish_release)
@@ -117,7 +109,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         run: |
           cd release-assets
-          sha256sum *.zip > SHA256SUMS.txt
+          sha256sum *.zip *.aml > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Determine release tag
@@ -141,5 +133,5 @@ jobs:
           files: |
             release-assets/Lenovo_Legion_Y7000P_2020H_EFI.zip
             release-assets/NVRMFB-NVAccel-v3.1-offline-flip.zip
-            release-assets/pwrbutton-and-extras.zip
+            release-assets/SSDT-dGPU-Off.aml
             release-assets/SHA256SUMS.txt

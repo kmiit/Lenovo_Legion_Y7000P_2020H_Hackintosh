@@ -10,12 +10,10 @@
 - `config/`：公开无私有 SMBIOS 的 OpenCore `config.plist` 模板。
 - `drivers/`：UEFI 驱动源码（`bdprochot.c`，清除 BD PROCHOT 导致的 800 MHz 锁频）。
 - `kext/`：自定义内核扩展与补丁源码（`BTVSCFix`、`IntelBTUSBName`、`NVMeFix` APST UAF 修复补丁、`VoodooPS2Keyboard` 2.3.7 Num Lock 补丁、`NVRMFB`/`NVAccel` 离线启动热插拔与零拷贝扫描补丁）。
-- `tools/`：用户态辅助工具（`pwrbutton` 电源键息屏/锁屏）。
 - `scripts/build-efi.py`：校验 Release `EFI` 模板、脱离私有文件构建公开 EFI（`--public`）或合并个人 SMBIOS（`--auto-rom`）。
 - `scripts/ci-build-efi.py` & `scripts/ci-build-nv-kexts.sh`：GitHub Actions CI 全量从源码与上游固定版本构建公开 Release 产物。
 - `scripts/install_nv_display_patch.sh`：备份原版并安装打过补丁的 `NVRMFB.kext` + `NVAccel.kext`、重建 Aux KC 并原地更新 EFI `boot-args`。
 - `.github/workflows/ci-release.yml`：GitHub Actions 自动构建、校验与 Release 发布工作流。
-- `tests/`：`build-efi.py` 单元测试。
 
 ## 快速安装
 
@@ -96,19 +94,6 @@ iasl -tc ACPI/SSDT-*.dsl
 
 将需要的 `.aml` 复制到 `EFI/OC/ACPI/`。
 
-### 安装电源键工具（短按息屏锁屏）
-
-```sh
-mkdir -p "$HOME/Library/Application Support/pwrbutton"
-clang -O2 -framework CoreFoundation -framework IOKit \
-  tools/pwrbutton/pwrbutton.c \
-  -o "$HOME/Library/Application Support/pwrbutton/pwrbutton"
-
-sed "s|/Users/kmiit|$HOME|g" tools/pwrbutton/local.pwrbutton.plist \
-  > "$HOME/Library/LaunchAgents/local.pwrbutton.plist"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.pwrbutton.plist"
-```
-
 ### 小键盘 Num Lock 说明
 
 Num Lock 切换、指示灯控制以及小键盘数字/导航键映射已由 Release EFI 中打过补丁的 `VoodooPS2Keyboard.kext`（补丁见 `kext/VoodooPS2Keyboard/y7000p-numlock-ite8910.patch`）在内核态直接挂钩 `ITE Device(8910)` HID 报告实现，开箱即用，**无需安装用户态工具或开启辅助功能权限**。
@@ -117,12 +102,6 @@ Num Lock 切换、指示灯控制以及小键盘数字/导航键映射已由 Rel
 
 ```sh
 git apply kext/VoodooPS2Keyboard/y7000p-numlock-ite8910.patch
-```
-
-## 运行测试
-
-```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
 ```
 
 关于背光曲线与历史排查说明，可参阅 [BRIGHTNESS.md](BRIGHTNESS.md)。

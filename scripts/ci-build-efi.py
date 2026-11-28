@@ -42,8 +42,8 @@ UPSTREAM_RELEASES = [
     ("1Revenger1/ECEnabler", "1.0.6", r"ECEnabler-.*-RELEASE\.zip$", [("ECEnabler.kext", "ECEnabler.kext")]),
     (
         "OpenIntelWireless/IntelBluetoothFirmware",
-        "v2.5.1",
-        r"IntelBluetoothFirmware-.*\.zip$",
+        "v2.4.0",
+        r"IntelBluetooth.*\.zip$",
         [
             ("IntelBluetoothFirmware.kext", "IntelBluetoothFirmware.kext"),
             ("IntelBTPatcher.kext", "IntelBTPatcher.kext"),
@@ -52,11 +52,11 @@ UPSTREAM_RELEASES = [
     ("Mieze/RTL8111_driver_for_OS_X", "v3.0.0", r"RealtekRTL8111-.*\.zip$", [("RealtekRTL8111.kext", "RealtekRTL8111.kext")]),
     (
         "VoodooI2C/VoodooI2C",
-        "2.9.1",
-        r"VoodooI2C-.*\.zip$",
+        "v2.9.1",
+        r"VoodooI2C-.*-RELEASE\.zip$",
         [("VoodooI2C.kext", "VoodooI2C.kext"), ("VoodooI2CHID.kext", "VoodooI2CHID.kext")],
     ),
-    ("laobamac/SimpleHDA", "v1.0.3-alpha", r"SimpleHDA.*\.zip$", [("SimpleHDA.kext", "SimpleHDA.kext")]),
+    ("laobamac/SimpleHDA", "v1.0.3-alpha", r"SimpleHDA.*RELEASE.*\.zip$", [("SimpleHDA.kext", "SimpleHDA.kext")]),
 ]
 
 
@@ -274,7 +274,7 @@ def build_patched_voodoops2(out_kext: Path, work: Path):
 
 def download_airportitlwm(dl_dir: Path, extract_root: Path, out_kext: Path):
     # laobamac/itlwm publishes macOS 26 (Tahoe) / 15 AirportItlwm 2.4.0 builds
-    for pattern in (r"AirportItlwm.*Tahoe.*\.zip$", r"AirportItlwm.*26.*\.zip$", r"AirportItlwm.*\.zip$"):
+    for pattern in (r"AirportItlwm-Tahoe-.*RELEASE.*\.zip$", r"AirportItlwm.*Tahoe.*\.zip$", r"AirportItlwm.*RELEASE.*\.zip$"):
         try:
             name, url = resolve_release_asset("laobamac/itlwm", None, pattern)
             arc = download(url, dl_dir / f"itlwm-{name}")
@@ -290,9 +290,9 @@ def download_amfipass(dl_dir: Path, extract_root: Path, out_kext: Path):
     urls = [
         "https://raw.githubusercontent.com/dortania/OpenCore-Legacy-Patcher/main/payloads/Kexts/Acidanthera/AMFIPass-v1.4.1-RELEASE.zip",
     ]
-    for repo in ("dhinakg/AMFIPass", "kaoskinkae/AMFIPass"):
+    for repo in ("kaoskinkae/AMFIPass",):
         try:
-            _, u = resolve_release_asset(repo, "1.4.1", r"AMFIPass.*RELEASE\.zip$|AMFIPass.*\.zip$")
+            _, u = resolve_release_asset(repo, "v1.4.1", r"AMFIPass.*\.zip$")
             urls.insert(0, u)
             break
         except Exception:
@@ -331,33 +331,22 @@ def main():
     for sub in ("BOOT", "OC/ACPI", "OC/Drivers", "OC/Kexts", "OC/Resources", "OC/Tools"):
         (stage_efi / sub).mkdir(parents=True, exist_ok=True)
 
-    # 1. OpenCorePkg
+    # 1. OpenCorePkg (includes OpenHfsPlus.efi, OpenRuntime.efi, ResetNvramEntry.efi, tools & ocvalidate)
     oc_name, oc_url = resolve_release_asset("acidanthera/OpenCorePkg", OPENCORE_TAG, r"OpenCore-.*-RELEASE\.zip$")
     oc_ex = extract_zip(download(oc_url, dl_dir / oc_name), ex_dir / "OpenCore")
     x64_efi = oc_ex / "X64/EFI"
     shutil.copy2(x64_efi / "BOOT/BOOTx64.efi", stage_efi / "BOOT/BOOTx64.efi")
     shutil.copy2(x64_efi / "OC/OpenCore.efi", stage_efi / "OC/OpenCore.efi")
-    for drv in ("OpenRuntime.efi", "ResetNvramEntry.efi"):
+    for drv in ("OpenHfsPlus.efi", "OpenRuntime.efi", "ResetNvramEntry.efi"):
         shutil.copy2(x64_efi / "OC/Drivers" / drv, stage_efi / "OC/Drivers" / drv)
     for tool in ("ControlMsrE2.efi", "OpenShell.efi"):
         shutil.copy2(x64_efi / "OC/Tools" / tool, stage_efi / "OC/Tools" / tool)
     ocvalidate = oc_ex / "Utilities/ocvalidate/ocvalidate"
     ocvalidate.chmod(0o755)
 
-    # 2. OpenHfsPlus.efi from OcBinaryData
-    download(
-        "https://raw.githubusercontent.com/acidanthera/OcBinaryData/master/Drivers/OpenHfsPlus.efi",
-        stage_efi / "OC/Drivers/OpenHfsPlus.efi",
-    )
-
-    # 3. Compile ACPI SSDTs + BdProchot.efi + pwrbutton
+    # 2. Compile ACPI SSDTs + BdProchot.efi
     compile_acpi(stage_efi / "OC/ACPI", extras_dir)
     compile_bdprochot(stage_efi / "OC/Drivers/BdProchot.efi", work)
-    run([
-        "clang", "-O2", "-Wall", "-framework", "CoreFoundation", "-framework", "IOKit",
-        str(REPO / "tools/pwrbutton/pwrbutton.c"), "-o", str(extras_dir / "pwrbutton"),
-    ])
-    shutil.copy2(REPO / "tools/pwrbutton/local.pwrbutton.plist", extras_dir / "local.pwrbutton.plist")
 
     # 4. Download Lilu DEBUG SDK for building Lilu plugins (BTVSCFix + NVMeFix)
     lilu_dbg_name, lilu_dbg_url = resolve_release_asset("acidanthera/Lilu", "1.7.2", r"Lilu-.*-DEBUG\.zip$")
@@ -396,19 +385,17 @@ def main():
         "--ocvalidate", str(ocvalidate),
     ])
 
-    # 8. Package Release zips
+    # 8. Package Release zip + optional SSDT-dGPU-Off.aml
     efi_zip = out_dir / "Lenovo_Legion_Y7000P_2020H_EFI.zip"
     if efi_zip.exists():
         efi_zip.unlink()
     run(["zip", "-rq", str(efi_zip), "EFI"], cwd=public_efi.parent)
 
-    extras_zip = out_dir / "pwrbutton-and-extras.zip"
-    if extras_zip.exists():
-        extras_zip.unlink()
-    run(["zip", "-rq", str(extras_zip), "."], cwd=extras_dir)
+    dgpu_off = extras_dir / "SSDT-dGPU-Off.aml"
+    if dgpu_off.exists():
+        shutil.copy2(dgpu_off, out_dir / "SSDT-dGPU-Off.aml")
 
     print(f"Built {efi_zip} ({efi_zip.stat().st_size} bytes)")
-    print(f"Built {extras_zip} ({extras_zip.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
