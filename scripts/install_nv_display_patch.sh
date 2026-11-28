@@ -8,8 +8,9 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
-KEXT_DIR="$REPO/build/nvrmfb-offline"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
+KEXT_DIR=""
 SKIP_EFI=0
 
 while [ $# -gt 0 ]; do
@@ -20,8 +21,22 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+if [ -z "$KEXT_DIR" ]; then
+    MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+    SUBDIR="macos26"
+    [ "$MAJOR" -lt 26 ] && SUBDIR="macos15"
+    if [ -d "$SCRIPT_DIR/$SUBDIR/NVRMFB.kext" ]; then
+        KEXT_DIR="$SCRIPT_DIR/$SUBDIR"
+    elif [ -d "$REPO/build/nvrmfb-offline/NVRMFB.kext" ]; then
+        KEXT_DIR="$REPO/build/nvrmfb-offline"
+    else
+        KEXT_DIR="$SCRIPT_DIR"
+    fi
+fi
+
 [ -d "$KEXT_DIR/NVRMFB.kext" ] || { echo "Missing $KEXT_DIR/NVRMFB.kext"; exit 1; }
 [ -d "$KEXT_DIR/NVAccel.kext" ] || { echo "Missing $KEXT_DIR/NVAccel.kext"; exit 1; }
+echo "Using kexts from: $KEXT_DIR"
 
 # Clean up any legacy local.nvflip LaunchDaemon if present
 if [ -f /Library/LaunchDaemons/local.nvflip.plist ]; then

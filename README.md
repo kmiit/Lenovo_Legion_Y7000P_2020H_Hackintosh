@@ -7,11 +7,14 @@
 ## 目录结构
 
 - `ACPI/`：全部 ACPI `.dsl` 源码（与 Release `EFI/OC/ACPI/*.aml` 对应）。
+- `config/`：公开无私有 SMBIOS 的 OpenCore `config.plist` 模板。
 - `drivers/`：UEFI 驱动源码（`bdprochot.c`，清除 BD PROCHOT 导致的 800 MHz 锁频）。
-- `kext/`：自定义内核扩展与补丁源码（`BTVSCFix` 蓝牙初始化修复、`VoodooPS2Keyboard` 2.3.7 定制补丁——内核态实现 ITE 8910 键盘 Num Lock 指示灯与小键盘数字/导航切换、`NVRMFB` 离线启动热插拔与零拷贝扫描补丁）。
+- `kext/`：自定义内核扩展与补丁源码（`BTVSCFix`、`IntelBTUSBName`、`NVMeFix` APST UAF 修复补丁、`VoodooPS2Keyboard` 2.3.7 Num Lock 补丁、`NVRMFB`/`NVAccel` 离线启动热插拔与零拷贝扫描补丁）。
 - `tools/`：用户态辅助工具（`pwrbutton` 电源键息屏/锁屏）。
-- `scripts/build-efi.py`：校验 Release `EFI` 模板、合并私有 SMBIOS 并生成独立 `build/EFI`。
-- `scripts/install_nv_display_patch.sh`：备份原版并安装打过补丁的 `NVRMFB.kext` + `NVAccel.kext`、重建 Aux KC 并同步 EFI 配置。
+- `scripts/build-efi.py`：校验 Release `EFI` 模板、脱离私有文件构建公开 EFI（`--public`）或合并个人 SMBIOS（`--auto-rom`）。
+- `scripts/ci-build-efi.py` & `scripts/ci-build-nv-kexts.sh`：GitHub Actions CI 全量从源码与上游固定版本构建公开 Release 产物。
+- `scripts/install_nv_display_patch.sh`：备份原版并安装打过补丁的 `NVRMFB.kext` + `NVAccel.kext`、重建 Aux KC 并原地更新 EFI `boot-args`。
+- `.github/workflows/ci-release.yml`：GitHub Actions 自动构建、校验与 Release 发布工作流。
 - `tests/`：`build-efi.py` 单元测试。
 
 ## 快速安装

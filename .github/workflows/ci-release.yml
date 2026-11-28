@@ -1,0 +1,145 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a GitHub Release after build succeeds"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Release tag (required when publish_release is true, e.g. v2026.11.28)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Unit Tests & ACPI/Tool Check
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Python unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+
+      - name: Verify public config.plist has no private SMBIOS
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          d = plistlib.load(open("config/config.plist", "rb"))
+          g = d["PlatformInfo"]["Generic"]
+          assert g["SystemSerialNumber"] == "", "SystemSerialNumber must be blank"
+          assert g["MLB"] == "", "MLB must be blank"
+          assert g["SystemUUID"] == "", "SystemUUID must be blank"
+          assert g["ROM"] == b"", "ROM must be blank"
+          print("config/config.plist clean:", g["SystemProductName"])
+          PY
+
+      - name: Install acpica (iasl)
+        run: brew install acpica
+
+      - name: Compile all ACPI SSDT sources
+        run: |
+          mkdir -p build/acpi-check
+          for f in ACPI/SSDT-*.dsl; do
+            iasl -ve -p "build/acpi-check/$(basename "${f%.dsl}")" "$f"
+          done
+          ls -la build/acpi-check
+
+      - name: Compile pwrbutton helper
+        run: |
+          clang -O2 -Wall -framework CoreFoundation -framework IOKit \
+            tools/pwrbutton/pwrbutton.c -o build/pwrbutton
+
+  build-nv-kexts:
+    name: Build NVRMFB & NVAccel Patch (v3.1)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build patched NVRMFB.kext + NVAccel.kext and run host tests
+        run: bash scripts/ci-build-nv-kexts.sh dist build/ci-nv-work
+
+      - name: Upload NV display patch artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nv-display-patch
+          path: dist/NVRMFB-NVAccel-v3.1-offline-flip.zip
+
+  build-efi:
+    name: Build & Validate Public Release EFI
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies (acpica, llvm)
+        run: brew install acpica llvm
+
+      - name: Assemble, compile custom components, and validate public EFI
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLVM_PREFIX: /opt/homebrew/opt/llvm
+        run: python3 scripts/ci-build-efi.py --out dist --work build/ci-efi-work
+
+      - name: Upload Release EFI & Extras artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-efi
+          path: |
+            dist/Lenovo_Legion_Y7000P_2020H_EFI.zip
+            dist/pwrbutton-and-extras.zip
+
+  release:
+    name: Publish GitHub Release
+    needs: [test, build-nv-kexts, build-efi]
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [[ -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="v$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          fi
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          name: "Lenovo Legion Y7000P 2020H Hackintosh ${{ steps.tag.outputs.value }}"
+          generate_release_notes: true
+          files: |
+            release-assets/Lenovo_Legion_Y7000P_2020H_EFI.zip
+            release-assets/NVRMFB-NVAccel-v3.1-offline-flip.zip
+            release-assets/pwrbutton-and-extras.zip
+            release-assets/SHA256SUMS.txt
