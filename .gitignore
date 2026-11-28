@@ -1,0 +1,7 @@
+build/
+EFI/
+__pycache__/
+*.dSYM/
+.DS_Store
+.contentFlavour
+.contentVisibility
