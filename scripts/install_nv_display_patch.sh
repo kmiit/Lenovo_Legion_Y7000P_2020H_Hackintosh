@@ -1,22 +1,29 @@
 #!/bin/bash
 # Install patched NVRMFB.kext (nvfboffline=1 hot-plug) + NVAccel.kext (nvflip=1 zero-copy flip)
-# No background daemon / LaunchDaemon needed!
+# No background daemon / LaunchDaemon needed, and no private files required!
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "Please run with sudo: sudo bash $0"
+    echo "Please run with sudo: sudo bash $0 [--kext-dir <dir>] [--skip-efi]"
     exit 1
 fi
 
-REPO="/Users/kmiit/prj/mackintosh_priv/Lenovo_Legion_Y7000P_2020H_Hackintosh"
-OUT="$REPO/build/nvrmfb-offline"
-EFI_CFG="$REPO/build/EFI/OC/config.plist"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+KEXT_DIR="$REPO/build/nvrmfb-offline"
+SKIP_EFI=0
 
-[ -d "$OUT/NVRMFB.kext" ] || { echo "Missing $OUT/NVRMFB.kext"; exit 1; }
-[ -d "$OUT/NVAccel.kext" ] || { echo "Missing $OUT/NVAccel.kext"; exit 1; }
-[ -f "$EFI_CFG" ] || { echo "Missing $EFI_CFG"; exit 1; }
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --kext-dir) KEXT_DIR="$2"; shift 2 ;;
+        --skip-efi) SKIP_EFI=1; shift ;;
+        *) echo "Unknown argument: $1"; exit 1 ;;
+    esac
+done
 
-# Clean up any old local.nvflip LaunchDaemon if present
+[ -d "$KEXT_DIR/NVRMFB.kext" ] || { echo "Missing $KEXT_DIR/NVRMFB.kext"; exit 1; }
+[ -d "$KEXT_DIR/NVAccel.kext" ] || { echo "Missing $KEXT_DIR/NVAccel.kext"; exit 1; }
+
+# Clean up any legacy local.nvflip LaunchDaemon if present
 if [ -f /Library/LaunchDaemons/local.nvflip.plist ]; then
     launchctl bootout system/local.nvflip 2>/dev/null || true
     rm -f /Library/LaunchDaemons/local.nvflip.plist /Library/NullMoth/nvflip.sh
@@ -30,7 +37,7 @@ for k in NVRMFB.kext NVAccel.kext; do
         echo "Backed up stock $k -> /Library/NullMoth/${k}.stock"
     fi
     rm -rf "/Library/Extensions/$k"
-    cp -R "$OUT/$k" "/Library/Extensions/$k"
+    cp -R "$KEXT_DIR/$k" "/Library/Extensions/$k"
     chown -R root:wheel "/Library/Extensions/$k"
     chmod -R 755 "/Library/Extensions/$k"
 done
@@ -46,17 +53,38 @@ mv -f /Library/KernelCollections/AuxiliaryKernelExtensions.kc.new \
       /Library/KernelCollections/AuxiliaryKernelExtensions.kc
 ls -lh /Library/KernelCollections/AuxiliaryKernelExtensions.kc
 
-echo "=== 3/3 Sync config.plist (nvfboffline=1 nvflip=1) to EFI ==="
-if [ ! -f /Volumes/EFI/EFI/OC/config.plist ]; then
-    diskutil mount disk0s1 2>/dev/null || diskutil mount disk0s5 2>/dev/null || true
-fi
-if [ -f /Volumes/EFI/EFI/OC/config.plist ]; then
-    cp -f "$EFI_CFG" /Volumes/EFI/EFI/OC/config.plist
-    echo "Synced $EFI_CFG -> /Volumes/EFI/EFI/OC/config.plist"
-    grep -o "nvfboffline=[^ <]*\|nvflip=[^ <]*" /Volumes/EFI/EFI/OC/config.plist || true
-else
-    echo "ERROR: /Volumes/EFI/EFI/OC/config.plist not found! Please mount your EFI partition and copy $EFI_CFG"
-    exit 1
+if [ "$SKIP_EFI" = "0" ]; then
+    echo "=== 3/3 Ensure boot-args (nvfbheads=2 nvagdcheads=1 nvfboffline=1 nvflip=1) in EFI config.plist ==="
+    if [ ! -f /Volumes/EFI/EFI/OC/config.plist ]; then
+        for dev in $(diskutil list | awk '/EFI/ {print $NF}'); do
+            diskutil mount "$dev" >/dev/null 2>&1 || true
+            [ -f /Volumes/EFI/EFI/OC/config.plist ] && break
+        done
+    fi
+    if [ -f /Volumes/EFI/EFI/OC/config.plist ]; then
+        cp -f /Volumes/EFI/EFI/OC/config.plist /Volumes/EFI/EFI/OC/config.plist.bak
+        python3 - <<'PY'
+import plistlib
+p = "/Volumes/EFI/EFI/OC/config.plist"
+with open(p, "rb") as f:
+    d = plistlib.load(f)
+guid = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
+args = d["NVRAM"]["Add"][guid].get("boot-args", "").split()
+# Remove buggy polling arg if present
+args = [a for a in args if not a.startswith("nvfbhotplugpoll=")]
+for key, val in (("nvfbheads", "2"), ("nvagdcheads", "1"), ("nvfboffline", "1"), ("nvflip", "1")):
+    prefix = key + "="
+    if not any(a.startswith(prefix) for a in args):
+        args.append(prefix + val)
+d["NVRAM"]["Add"][guid]["boot-args"] = " ".join(args)
+with open(p, "wb") as f:
+    plistlib.dump(d, f, sort_keys=False)
+print("Updated /Volumes/EFI/EFI/OC/config.plist boot-args:")
+print(" ", d["NVRAM"]["Add"][guid]["boot-args"])
+PY
+    else
+        echo "NOTE: /Volumes/EFI/EFI/OC/config.plist not mounted; add 'nvfbheads=2 nvagdcheads=1 nvfboffline=1 nvflip=1' to your boot-args manually."
+    fi
 fi
 
-echo "=== DONE! Please reboot to activate nvfboffline=1 + nvflip=1 ==="
+echo "=== DONE! Reboot to activate nvfboffline=1 + nvflip=1 ==="

@@ -120,6 +120,33 @@ class BuildEfiTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unreferenced EFI entries"):
             builder.validate_efi(self.source)
 
+    def test_public_build_clears_private_identity(self):
+        builder.build_efi(self.source, self.output, builder.public_smbios())
+        actual = builder.read_plist(self.output / "OC/config.plist")["PlatformInfo"]["Generic"]
+        self.assertEqual(actual["SystemProductName"], "MacBookPro16,1")
+        self.assertEqual(actual["SystemSerialNumber"], "")
+        self.assertEqual(actual["MLB"], "")
+        self.assertEqual(actual["SystemUUID"], "")
+        self.assertEqual(actual["ROM"], b"")
+
+    def test_auto_rom_fills_missing_rom_dynamically(self):
+        path = self.source.parent / "smbios_no_rom.plist"
+        partial = {k: v for k, v in self.smbios.items() if k != "ROM"}
+        self.write_plist(path, partial)
+        with patch.object(builder, "detect_local_rom", return_value=bytes.fromhex("aabbccddeeff")):
+            loaded = builder.load_smbios(path, auto_rom=True)
+        self.assertEqual(loaded["ROM"], bytes.fromhex("aabbccddeeff"))
+
+    def test_detect_local_rom_parses_ifconfig_or_falls_back(self):
+        fake = subprocess.CompletedProcess(["ifconfig", "en0"], 0, "en0: flags=8863\n\tether 12:34:56:78:9a:bc\n", "")
+        with patch.object(builder.subprocess, "run", return_value=fake):
+            self.assertEqual(builder.detect_local_rom(("en0",)), bytes.fromhex("123456789abc"))
+        empty = subprocess.CompletedProcess(["ifconfig", "en0"], 1, "", "")
+        with patch.object(builder.subprocess, "run", return_value=empty):
+            fallback = builder.detect_local_rom(("en0",))
+            self.assertEqual(len(fallback), 6)
+            self.assertEqual(fallback[0] & 0x03, 0x02)  # locally administered unicast
+
     def test_repo_efi_template_has_no_disabled_kexts_or_missing_dsl(self):
         dsl_stems = {path.stem for path in (builder.REPO / "ACPI").glob("*.dsl")}
         self.assertTrue(dsl_stems, "Expected ACPI .dsl sources in repository")

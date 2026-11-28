@@ -20,9 +20,21 @@
 
 从 GitHub Releases 下载最新压缩包并解压，使 `EFI/` 位于仓库根目录（或任意目录，后续通过 `--efi` 指定）。
 
-### 2. 准备私有 SMBIOS
+### 2. 脱离私有文件直接构建（供 GitHub 发布或直接引导）
 
-在仓库**外部**创建 `../private/smbios.plist`（可使用 `GenSMBIOS` 按 `MacBookPro16,1` 生成，切勿提交到仓库）：
+无需任何 `../private/smbios.plist` 私有文件即可构建可公开分发的 Release EFI（私有 SMBIOS 字段全部留空，仍可直接引导进 macOS；仅 iMessage / FaceTime / iCloud 需要用户后续自行填入三码）：
+
+```sh
+# 仅校验 EFI 模板与 config.plist（可选 --ocvalidate 指定匹配版本的 ocvalidate）
+python3 scripts/build-efi.py --check --efi ./EFI --ocvalidate /path/to/ocvalidate
+
+# 脱离私有文件构建干净的公开 Release EFI（默认输出到 build/release/EFI，可用 --output 指定）
+python3 scripts/build-efi.py --public --efi ./EFI --ocvalidate /path/to/ocvalidate
+```
+
+### 3. （可选）合并个人 SMBIOS（支持自动读取本机网卡 MAC）
+
+如需启用 Apple 服务（iMessage / FaceTime / iCloud），在仓库**外部**创建 `../private/smbios.plist`（可使用 `GenSMBIOS` 按 `MacBookPro16,1` 生成，切勿提交到仓库）：
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -37,23 +49,17 @@
     <string>YOUR_MLB</string>
     <key>SystemUUID</key>
     <string>YOUR_UUID</string>
-    <key>ROM</key>
-    <data>AQIDBAUG</data> <!-- 6 字节本机网卡 MAC 地址的 Base64 -->
+    <!-- ROM 可省略：传 --auto-rom 时会自动读取本机 en0/en1 MAC（读取失败则生成固定本地单播 MAC） -->
 </dict>
 </plist>
 ```
 
-### 3. 校验并构建 EFI
-
 ```sh
-# 仅校验 EFI 模板与 config.plist（可选 --ocvalidate 指定匹配版本的 ocvalidate）
-python3 scripts/build-efi.py --check --efi ./EFI --ocvalidate /path/to/ocvalidate
-
-# 合并私有 SMBIOS 并输出到 build/EFI（默认读取 ../private/smbios.plist，可用 --smbios 指定）
-python3 scripts/build-efi.py --efi ./EFI --ocvalidate /path/to/ocvalidate
+# 合并私有 SMBIOS 并自动动态填充 ROM（输出到 build/EFI）
+python3 scripts/build-efi.py --auto-rom --efi ./EFI --ocvalidate /path/to/ocvalidate
 ```
 
-脚本在临时目录完成合并和校验后才会原子替换 `build/EFI`，不会修改原模板或自动写入引导分区。
+脚本在临时目录完成合并和校验后才会原子替换输出目录，不会修改原模板或自动写入引导分区。
 
 ### 4. 部署到引导分区
 
