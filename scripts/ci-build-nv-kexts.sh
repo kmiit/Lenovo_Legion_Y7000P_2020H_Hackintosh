@@ -16,6 +16,8 @@ OGKM_TAG="${OGKM_TAG:-620.70.06}"
 
 [ -f "$PATCH" ] || { echo "Missing patch: $PATCH"; exit 1; }
 mkdir -p "$OUT" "$WORK"
+OUT="$(cd "$OUT" && pwd)"
+WORK="$(cd "$WORK" && pwd)"
 
 DRIVER_DIR="$WORK/nvidia-macos-driver"
 OGKM_DIR="$WORK/ogkm-$OGKM_TAG"

@@ -23,7 +23,7 @@ permissions:
 jobs:
   check:
     name: Config & ACPI Check
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
 
   build-nv-kexts:
     name: Build NVRMFB & NVAccel Patch (v3.1)
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,7 +70,7 @@ jobs:
 
   build-efi:
     name: Build & Validate Public Release EFI
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

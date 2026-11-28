@@ -187,14 +187,18 @@ def compile_bdprochot(out_efi: Path, work: Path):
     ])
 
 
-def compile_btvscfix(lilu_debug_kext: Path, out_kext: Path, work: Path):
-    sdk = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
-    khdr = Path(sdk) / "System/Library/Frameworks/Kernel.framework/Headers"
+def ensure_mackernelsdk(work: Path) -> Path:
+    sdk = work / "MacKernelSDK"
+    if not sdk.exists():
+        run(["git", "clone", "--depth", "1", "https://github.com/acidanthera/MacKernelSDK.git", str(sdk)])
+    return sdk
+
+
+def compile_btvscfix(lilu_debug_kext: Path, mackernelsdk: Path, out_kext: Path, work: Path):
+    khdr = mackernelsdk / "Headers"
     lilu_res = lilu_debug_kext / "Contents/Resources"
-    lilu_bin = lilu_debug_kext / "Contents/MacOS/Lilu"
     plugin_start = lilu_res / "Library/plugin_start.cpp"
     if not plugin_start.exists():
-        # Fall back to cloning Lilu headers/plugin_start.cpp
         lilu_src = work / "Lilu-src"
         if not lilu_src.exists():
             run(["git", "clone", "--depth", "1", "--branch", "1.7.2", "https://github.com/acidanthera/Lilu.git", str(lilu_src)])
@@ -236,12 +240,13 @@ def compile_btvscfix(lilu_debug_kext: Path, out_kext: Path, work: Path):
     shutil.copy2(REPO / "kext/BTVSCFix/Info.plist", out_kext / "Contents/Info.plist")
 
 
-def build_patched_nvmefix(lilu_debug_kext: Path, out_kext: Path, work: Path):
+def build_patched_nvmefix(lilu_debug_kext: Path, mackernelsdk: Path, out_kext: Path, work: Path):
     src = work / "NVMeFix-src"
     if src.exists():
         shutil.rmtree(src)
     run(["git", "clone", "--depth", "1", "--branch", "1.1.4", "https://github.com/acidanthera/NVMeFix.git", str(src)])
     run(["git", "-C", str(src), "apply", str(REPO / "kext/NVMeFix/nvmefix-apst-uaf.patch")])
+    (src / "MacKernelSDK").symlink_to(mackernelsdk)
     copy_bundle(lilu_debug_kext, src / "Lilu.kext")
     dd = work / "dd-nvmefix"
     run([
@@ -259,12 +264,13 @@ def build_patched_nvmefix(lilu_debug_kext: Path, out_kext: Path, work: Path):
     copy_bundle(dd / "Release/NVMeFix.kext", out_kext)
 
 
-def build_patched_voodoops2(out_kext: Path, work: Path):
+def build_patched_voodoops2(mackernelsdk: Path, out_kext: Path, work: Path):
     src = work / "VoodooPS2-src"
     if src.exists():
         shutil.rmtree(src)
     run(["git", "clone", "--depth", "1", "--branch", "2.3.7", "https://github.com/acidanthera/VoodooPS2.git", str(src)])
     run(["git", "-C", str(src), "apply", str(REPO / "kext/VoodooPS2Keyboard/y7000p-numlock-ite8910.patch")])
+    (src / "MacKernelSDK").symlink_to(mackernelsdk)
     dd = work / "dd-voodoops2"
     run([
         "xcodebuild",
@@ -377,9 +383,10 @@ def main():
     intel_bt_plist.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "kext/IntelBTUSBName/Info.plist", intel_bt_plist)
 
-    compile_btvscfix(lilu_debug_kext, stage_efi / "OC/Kexts/BTVSCFix.kext", work)
-    build_patched_nvmefix(lilu_debug_kext, stage_efi / "OC/Kexts/NVMeFix.kext", work)
-    build_patched_voodoops2(stage_efi / "OC/Kexts/VoodooPS2Controller.kext", work)
+    mackernelsdk = ensure_mackernelsdk(work)
+    compile_btvscfix(lilu_debug_kext, mackernelsdk, stage_efi / "OC/Kexts/BTVSCFix.kext", work)
+    build_patched_nvmefix(lilu_debug_kext, mackernelsdk, stage_efi / "OC/Kexts/NVMeFix.kext", work)
+    build_patched_voodoops2(mackernelsdk, stage_efi / "OC/Kexts/VoodooPS2Controller.kext", work)
 
     # 7. Public config.plist + full validation (build-efi.py --public + ocvalidate)
     shutil.copy2(REPO / "config/config.plist", stage_efi / "OC/config.plist")
