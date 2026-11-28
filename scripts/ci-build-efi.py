@@ -244,7 +244,7 @@ def build_patched_nvmefix(lilu_debug_kext: Path, mackernelsdk: Path, out_kext: P
     src = work / "NVMeFix-src"
     if src.exists():
         shutil.rmtree(src)
-    run(["git", "clone", "--depth", "1", "--branch", "1.1.4", "https://github.com/acidanthera/NVMeFix.git", str(src)])
+    run(["git", "clone", "--depth", "1", "--branch", "master", "https://github.com/acidanthera/NVMeFix.git", str(src)])
     run(["git", "-C", str(src), "apply", str(REPO / "kext/NVMeFix/nvmefix-apst-uaf.patch")])
     (src / "MacKernelSDK").symlink_to(mackernelsdk)
     copy_bundle(lilu_debug_kext, src / "Lilu.kext")
@@ -268,7 +268,7 @@ def build_patched_voodoops2(mackernelsdk: Path, out_kext: Path, work: Path):
     src = work / "VoodooPS2-src"
     if src.exists():
         shutil.rmtree(src)
-    run(["git", "clone", "--depth", "1", "--branch", "2.3.7", "https://github.com/acidanthera/VoodooPS2.git", str(src)])
+    run(["git", "clone", "--depth", "1", "--branch", "2.3.7", "--recurse-submodules", "https://github.com/acidanthera/VoodooPS2.git", str(src)])
     run(["git", "-C", str(src), "apply", str(REPO / "kext/VoodooPS2Keyboard/y7000p-numlock-ite8910.patch")])
     (src / "MacKernelSDK").symlink_to(mackernelsdk)
     dd = work / "dd-voodoops2"

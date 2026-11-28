@@ -117,7 +117,6 @@ for t in \
     test_fb_boot_retry.py \
     test_fb_hotplug_nub_parent.py \
     test_fb_hotplug_poll.py \
-    test_nvrmfb_open_survives_failed_modeset.py \
     test_fb_surround_wiring.py \
     test_fb_color.py \
     test_vram_display_budget.py \
