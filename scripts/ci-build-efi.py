@@ -167,7 +167,15 @@ def compile_bdprochot(out_efi: Path, work: Path):
         "-c", str(REPO / "drivers/bdprochot.c"),
         "-o", str(obj),
     ])
-    lld_link = clang.parent / "lld-link"
+    lld_candidates = [
+        Path(shutil.which("lld-link")) if shutil.which("lld-link") else None,
+        Path("/opt/homebrew/opt/lld/bin/lld-link"),
+        Path("/usr/local/opt/lld/bin/lld-link"),
+        clang.parent / "lld-link",
+    ]
+    lld_link = next((p for p in lld_candidates if p and p.exists()), None)
+    if not lld_link:
+        raise FileNotFoundError("lld-link not found; install via `brew install lld`")
     out_efi.parent.mkdir(parents=True, exist_ok=True)
     run([
         lld_link,

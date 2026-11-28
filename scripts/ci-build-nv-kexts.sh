@@ -95,6 +95,7 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/macos26" "$STAGE/macos15"
 
 SDK_VER="$(xcrun --show-sdk-version)"
+export MACOSX_DEPLOYMENT_TARGET="$SDK_VER"
 echo "=== Building NVRMFB.kext (MINVER=$SDK_VER) ==="
 MINVER="$SDK_VER" OGKM="$OGKM_DIR" bash "$DRIVER_DIR/build/fb_build.sh" "$DRIVER_DIR/kexts" "$STAGE/macos26"
 cp -R "$STAGE/macos26/NVRMFB.kext" "$STAGE/macos15/NVRMFB.kext"

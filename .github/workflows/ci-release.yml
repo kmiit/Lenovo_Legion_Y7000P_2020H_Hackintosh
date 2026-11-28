@@ -75,8 +75,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies (acpica, llvm)
-        run: brew install acpica llvm
+      - name: Install build dependencies (acpica, llvm, lld)
+        run: brew install acpica llvm lld
 
       - name: Assemble, compile custom components, and validate public EFI
         env:
