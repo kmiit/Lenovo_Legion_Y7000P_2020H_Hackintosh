@@ -8,9 +8,10 @@
 
 - `ACPI/`：全部 ACPI `.dsl` 源码（与 Release `EFI/OC/ACPI/*.aml` 对应）。
 - `drivers/`：UEFI 驱动源码（`bdprochot.c`，清除 BD PROCHOT 导致的 800 MHz 锁频）。
-- `kext/`：自定义内核扩展与补丁源码（`BTVSCFix` 蓝牙初始化修复、`VoodooPS2Keyboard` 2.3.7 定制补丁——内核态实现 ITE 8910 键盘 Num Lock 指示灯与小键盘数字/导航切换）。
+- `kext/`：自定义内核扩展与补丁源码（`BTVSCFix` 蓝牙初始化修复、`VoodooPS2Keyboard` 2.3.7 定制补丁——内核态实现 ITE 8910 键盘 Num Lock 指示灯与小键盘数字/导航切换、`NVRMFB` 离线启动热插拔与零拷贝扫描补丁）。
 - `tools/`：用户态辅助工具（`pwrbutton` 电源键息屏/锁屏）。
 - `scripts/build-efi.py`：校验 Release `EFI` 模板、合并私有 SMBIOS 并生成独立 `build/EFI`。
+- `scripts/install_nv_display_patch.sh`：备份原版并安装打过补丁的 `NVRMFB.kext` + `NVAccel.kext`、重建 Aux KC 并同步 EFI 配置。
 - `tests/`：`build-efi.py` 单元测试。
 
 ## 快速安装
@@ -62,12 +63,17 @@ python3 scripts/build-efi.py --efi ./EFI --ocvalidate /path/to/ocvalidate
 
 ## RTX 2060 独显驱动（可选）
 
-当前 Release EFI 默认开启独显并已适配 `nvidia-macos-driver v3.1`（含快速启动参数与板载声卡防抢占配置）：
+当前 Release EFI 默认开启独显并已适配 `nvidia-macos-driver v3.1`（含快速启动参数、板载声卡防抢占配置，以及外接显示器热插拔/零拷贝参数 `nvfbheads=2 nvagdcheads=1 nvfboffline=1 nvflip=1`）：
 
 1. 先使用本 EFI 引导进入 macOS，确认系统已识别 RTX 2060（`10de:1f15`）。
 2. 下载官方 `nvidia-macos-driver v3.1` 安装包并运行 `sudo ./install.sh`，完成后重启。
-3. 如需开启 NVIDIA HDMI/DP 音频，将 `config.plist` `boot-args` 中的 `nmxaudio=0` 改为 `nmxaudio=2`。
-4. 如需切换回纯核显模式：编译 `ACPI/SSDT-dGPU-Off.dsl` 放入 `EFI/OC/ACPI/` 并在 `config.plist` 中启用，同时在 `boot-args` 中加回 `-wegnoegpu`。
+3. **未插外屏开机 + USB-C / HDMI 热插拔 & 镜像零拷贝（可选增强，无后台服务）**：
+   - 补丁源码见 `kext/NVRMFB/nvrmfb-offline-hotplug.patch`（基于 `nvidia-macos-driver v3.1`）：
+     - `nvfboffline=1`：未插外屏开机时让 `fb0` 以离线状态启动并预留 4K（32.4 MB BAR1）扫描缓冲，进入桌面后热插拔 USB-C / HDMI 或跨口切换均可直接复用 `fb0` 点亮；同时修复上游 `hotplugFire` 无条件重发音频属性导致的重枚举风暴及 `fb1` 启动失败泄漏槽位的问题。
+     - `nvflip=1`：在 `NVAccel.kext` 内核初始化时原生开启零拷贝 VRAM 扫描输出（`debug.nvaccel_iop_flip=1`），消除 256 MB BAR1 + 双显卡镜像模式下因 copy-path `copy_skip` 造成的滞后 1 帧问题，无需任何后台服务。
+   - 编译并安装后执行 `sudo bash scripts/install_nv_display_patch.sh` 即可备份原版 kext、安装补丁 kext、重建 Aux KC 并同步 EFI 配置；详见 [docs/nvidia-usbc-hotplug.md](docs/nvidia-usbc-hotplug.md)。
+4. 如需开启 NVIDIA HDMI/DP 音频，将 `config.plist` `boot-args` 中的 `nmxaudio=0` 改为 `nmxaudio=2`。
+5. 如需切换回纯核显模式：编译 `ACPI/SSDT-dGPU-Off.dsl` 放入 `EFI/OC/ACPI/` 并在 `config.plist` 中启用，同时在 `boot-args` 中加回 `-wegnoegpu`。
 
 ## 源码编译与辅助工具安装（可选）
 
