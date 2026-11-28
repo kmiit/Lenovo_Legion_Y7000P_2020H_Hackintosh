@@ -477,10 +477,11 @@
  }
  
  // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-@@ -2265,3 +2656,48 @@
+@@ -2265,3 +2656,50 @@
      _device->setCommandByte(kCB_TranslateMode, 0);
  }
  
++#ifdef Y7K_MANUAL_KMOD_INFO
 +/* The kernel reads this as kmod_info_64_v1, which is #pragma pack(4).
 + * Natural alignment puts `address` at 0xA0; OSRuntimeInitializeCPP reads it
 + * at 0x9C and skips C++ constructors when that slot is zero. */
@@ -525,4 +526,5 @@
 +	"as.acidanthera.voodoo.driver.PS2Keyboard", "2.3.7",
 +	-1, nullptr, 0, 0, 0, _start, _stop
 +};
++#endif
 +

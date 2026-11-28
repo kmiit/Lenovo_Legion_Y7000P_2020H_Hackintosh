@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Assemble and validate the public GitHub Release EFI with zero private files.
 
-Intended for GitHub Actions (macos-15 runner with acpica, llvm, Xcode) or local execution.
+Intended for GitHub Actions (macos-26 runner with acpica, llvm, lld, Xcode) or local execution.
 Downloads pinned official OpenCore & upstream kexts, compiles all custom ACPI/UEFI/kext
 components from tracked sources & patches, validates with build-efi.py + ocvalidate, and
-packages dist/Lenovo_Legion_Y7000P_2020H_EFI.zip and dist/pwrbutton-and-extras.zip.
+packages dist/Lenovo_Legion_Y7000P_2020H_EFI.zip and dist/SSDT-dGPU-Off.aml.
 """
 import argparse
 import json
